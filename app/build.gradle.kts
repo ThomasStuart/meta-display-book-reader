@@ -11,12 +11,15 @@ android {
 
     defaultConfig {
         applicationId = "com.lensdefine.reader"
-        minSdk = 31
+        minSdk = 34
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        manifestPlaceholders["metaAppId"] = "0"
+        manifestPlaceholders["metaClientToken"] = "0"
     }
 
     buildTypes {
@@ -45,6 +48,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.mwdat.core)
+    implementation(libs.mwdat.camera)
+    implementation(libs.mwdat.display)
+    implementation(libs.mwdat.inputs)
+    implementation(libs.mwdat.speech)
+    implementation(libs.mwdat.mockdevice)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
