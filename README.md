@@ -8,11 +8,10 @@ No pulling out your phone. No typing. Your phone stays locked in your pocket whi
 
 ## ✨ What You See Inside the Glasses
 
-<p align="center">
-  <img src="docs/media/hud-walkthrough.gif" width="420" alt="Animated walkthrough of the 600x600 right-eye HUD defining the word dilapidated inside Meta Ray-Ban Display glasses" />
-</p>
-
-*(Pure black `#000000` renders completely transparent on the glasses lens — only the crisp white text and buttons float over your book.)*
+| 👀 Real Through-the-Lens View (Meta Ray-Ban Display) | 🎬 Full 4-Step HUD Walkthrough |
+| :---: | :---: |
+| <img src="docs/media/through-the-lens-demo.gif" width="320" alt="6-second real through-the-lens clip showing LensDefine floating inside Meta Ray-Ban Display glasses over a physical book" /> | <img src="docs/media/hud-walkthrough.gif" width="380" alt="Animated walkthrough of the 600x600 right-eye HUD defining the word dilapidated inside Meta Ray-Ban Display glasses" /> |
+| Actual photo/video looking through the right lens over *Morning Star* — pure black renders transparent! | Pinch to capture → AI defines **`dilapidated`** → pinch **Done** or swipe right to **Retry**. |
 
 | 1️⃣ Ready to Read | 2️⃣ Pinch to Snap | 3️⃣ Finding Your Word | 4️⃣ Instant Definition |
 | :---: | :---: | :---: | :---: |
