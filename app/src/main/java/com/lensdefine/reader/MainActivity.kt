@@ -12,7 +12,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +46,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +90,7 @@ class MainActivity : ComponentActivity() {
                         onUnregister = { sessionManager.startUnregistration(this) },
                         onEnableMock = { sessionManager.enableMockRayBanDisplay() },
                         onDisableMock = { sessionManager.disableMockDevice() },
+                        onPickMockPhoto = { uri -> sessionManager.setMockCapturedPhoto(uri) },
                         onConnectDisplay = { sessionManager.connectDisplaySession() },
                         onDisconnectDisplay = { sessionManager.disconnectDisplaySession() },
                         onHudDefine = { sessionManager.triggerDefine() },
@@ -126,6 +132,7 @@ private fun CompanionDashboard(
     onUnregister: () -> Unit,
     onEnableMock: () -> Unit,
     onDisableMock: () -> Unit,
+    onPickMockPhoto: (Uri) -> Unit,
     onConnectDisplay: () -> Unit,
     onDisconnectDisplay: () -> Unit,
     onHudDefine: () -> Unit,
@@ -163,6 +170,14 @@ private fun CompanionDashboard(
         permissionsGranted = checkAllPermissionsGranted()
     }
 
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onPickMockPhoto(uri)
+        }
+    }
+
     val isSessionActive = state.sessionState == DeviceSessionState.STARTING ||
         state.sessionState == DeviceSessionState.STARTED
 
@@ -176,7 +191,7 @@ private fun CompanionDashboard(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Meta Ray-Ban Display Companion (Milestone 2)",
+            text = "Meta Ray-Ban Display Companion (Milestone 3)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -276,13 +291,31 @@ private fun CompanionDashboard(
                 text = "Mock Mode: ${if (state.mockEnabled) "Enabled" else "Off"} | Paired: ${state.mockPaired}",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            Text(
+                text = "Mock Camera Photo: ${state.mockPhotoSourceLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(
                     onClick = onEnableMock,
                     enabled = !state.mockPaired,
                 ) {
                     Text("Pair Mock Ray-Ban Display")
+                }
+                OutlinedButton(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    enabled = state.mockPaired,
+                ) {
+                    Text("Pick Mock Book Photo")
                 }
                 OutlinedButton(
                     onClick = onDisableMock,
@@ -334,6 +367,34 @@ private fun CompanionDashboard(
                 onVoiceFix = onHudVoiceFix,
                 onRetry = onHudRetry,
             )
+        }
+
+        SectionCard(title = "6. Capture-First Camera Output") {
+            val bitmap = state.lastCapturedBitmap
+            if (bitmap == null) {
+                Text(
+                    text = "No photo captured yet. Connect HUD and tap Define to trigger capturePhoto() + immediate stream close.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = "Captured ${bitmap.width}×${bitmap.height} in ${state.lastCaptureDurationMs ?: 0}ms (stream closed)",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Last captured glasses photo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black),
+                )
+            }
         }
 
         SectionCard(title = "Latest Event") {
