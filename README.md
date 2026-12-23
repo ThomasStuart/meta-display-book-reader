@@ -9,37 +9,44 @@ No pulling out your phone. No typing. Your phone stays locked in your pocket whi
 ## ✨ What You See Inside the Glasses
 
 <p align="center">
-  <img src="docs/media/hud-walkthrough.gif" width="420" alt="Animated walkthrough of the 600x600 right-eye HUD inside Meta Ray-Ban Display glasses" />
+  <img src="docs/media/hud-walkthrough.gif" width="420" alt="Animated walkthrough of the 600x600 right-eye HUD defining the word dilapidated inside Meta Ray-Ban Display glasses" />
 </p>
 
 *(Pure black `#000000` renders completely transparent on the glasses lens — only the crisp white text and buttons float over your book.)*
 
 | 1️⃣ Ready to Read | 2️⃣ Pinch to Snap | 3️⃣ Finding Your Word | 4️⃣ Instant Definition |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/media/hud-1-ready.png" width="210" alt="Step 1 Ready HUD" /> | <img src="docs/media/hud-2-capturing.png" width="210" alt="Step 2 Capturing HUD" /> | <img src="docs/media/hud-3-defining.png" width="210" alt="Step 3 Defining HUD" /> | <img src="docs/media/hud-4-definition.png" width="210" alt="Step 4 Definition HUD" /> |
+| <img src="docs/media/hud-1-ready.png" width="210" alt="Step 1 Ready HUD" /> | <img src="docs/media/hud-2-capturing.png" width="210" alt="Step 2 Capturing HUD" /> | <img src="docs/media/hud-3-defining.png" width="210" alt="Step 3 Defining HUD" /> | <img src="docs/media/hud-4-definition.png" width="210" alt="Step 4 Definition HUD for dilapidated" /> |
 | Point under any word in your book. | Pinch index + thumb on the **Neural Band** to snap a quick photo. | AI finds your fingernail & reads the word in context. | Pinch **Done** to keep reading, or swipe right to **Retry**. |
 
 ---
 
 ## 🪄 How It Works (In ~3 Seconds)
 
-1. **👉 Point at a word** on any physical book page.
+1. **👉 Point under a word** on any physical book page.
 2. **🤏 Pinch your fingers** — the **Meta Neural Band** wristband detects the gesture and tells your glasses to snap a single photo (turning the camera and privacy LED right back off to save battery).
-3. **🧠 AI reads what you're pointing at** — your companion Android app finds your exact fingernail, reads the word above it using the surrounding sentence for context, and writes a short 1–2 line definition that fits that exact sentence.
+3. **🧠 AI reads what you're pointing at** — your companion Android app finds your exact fingernail, reads the word directly above it using the surrounding sentence for context, and writes a short 1–2 line definition.
 4. **📖 Definition floats in your right lens** — glance at the meaning, pinch **Done**, and never lose your place on the page.
 
 ---
 
-## 📸 Real-World Example: What the Glasses & AI Actually See
+## 📸 Real-World Success Stories (Behind the Scenes on the Phone)
 
-Our phone companion app includes a live debug view (**Sections 6 & 7**) showing the raw 1st-person photo from the glasses next to a **Super-Zoom** of where the AI found your finger:
+While the glasses show only the clean floating definition, the companion app on your phone logs **what the glasses camera saw (Section 6)** and a **Super-Zoom (Section 7)** showing the 🔴 red dot on your fingernail and the 🟢 green highlight box around the word it read.
 
-| 📷 Section 6 — Raw Glasses Camera View | 🔍 Section 7 — AI Super-Zoom & Word Lock |
+### Example 1 — `"dilapidated"` *(1.9s via Gemini 3.5 Flash)*
+
+| 🕶️ Live Glasses HUD Mirror (Section 5) | 📷 Glasses POV & 🔍 Super-Zoom (Sections 6 & 7) |
 | :---: | :---: |
-| <img src="docs/media/example-1-pov.jpg" width="380" alt="First-person photo captured by Meta Ray-Ban Display glasses while pointing at a book" /> | <img src="docs/media/example-1-zoom.jpg" width="380" alt="Super-zoomed view with red dot on fingernail and green box on the word Seizing" /> |
-| **1st-person photo** snapped from the glasses while reading *Morning Star*. | 🔴 **Red dot** = detected fingernail tip • 🟢 **Green box** = **`"Seizing"`** (*"Taking control or possession of something eagerly or forcibly."*). |
+| <img src="docs/media/success-1-dilapidated-hud.jpg" width="320" alt="Phone companion HUD preview showing dilapidated definition" /> | <img src="docs/media/success-1-dilapidated-debug.jpg" width="320" alt="Glasses camera POV photo and super-zoom highlighting dilapidated above fingernail" /> |
+| Definition pushed directly to the right-eye lens: **dilapidated (adjective)** — *"In a state of disrepair or ruin as a result of age or neglect."* | Glasses snapped a 1st-person book photo (`1080×1440`), closed the stream, locked onto the fingernail (🔴), and boxed **`dilapidated`** (🟢). |
 
-*(More live reading screenshots coming below!)*
+### Example 2 — `"meek"` *(2.5s via Gemini 3.5 Flash)*
+
+| 🕶️ Live Glasses HUD Mirror (Section 5) | 📷 Glasses POV & 🔍 Super-Zoom (Sections 6 & 7) |
+| :---: | :---: |
+| <img src="docs/media/success-2-meek-hud.jpg" width="320" alt="Phone companion HUD preview showing meek definition" /> | <img src="docs/media/success-2-meek-debug.jpg" width="320" alt="Glasses camera POV photo and super-zoom highlighting meek directly above fingernail" /> |
+| Definition pushed directly to the right-eye lens: **meek (adjective)** — *"Quiet, gentle, and easily imposed on; submissive or modest."* | Pixel-tight green box locked right onto **`meek`** directly above the red fingernail dot. |
 
 ---
 
