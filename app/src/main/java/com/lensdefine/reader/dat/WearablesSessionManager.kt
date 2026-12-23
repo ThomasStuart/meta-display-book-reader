@@ -3,16 +3,28 @@ package com.lensdefine.reader.dat
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.lensdefine.reader.hud.HudActions
+import com.lensdefine.reader.hud.HudRenderer
+import com.lensdefine.reader.hud.ReaderHudState
 import com.meta.wearable.dat.core.Wearables
+import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
+import com.meta.wearable.dat.core.session.DeviceSession
+import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.DeviceIdentifier
 import com.meta.wearable.dat.core.types.RegistrationState
+import com.meta.wearable.dat.display.Display
+import com.meta.wearable.dat.display.addDisplay
+import com.meta.wearable.dat.display.removeDisplay
+import com.meta.wearable.dat.display.types.DisplayState
 import com.meta.wearable.dat.mockdevice.MockDeviceKit
 import com.meta.wearable.dat.mockdevice.api.GlassesModel
 import com.meta.wearable.dat.mockdevice.api.MockDeviceKitInterface
 import com.meta.wearable.dat.mockdevice.api.MockGlasses
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +46,9 @@ data class SessionUiState(
     val mockEnabled: Boolean = false,
     val mockPaired: Boolean = false,
     val serviceRunning: Boolean = false,
+    val sessionState: DeviceSessionState = DeviceSessionState.IDLE,
+    val displayState: DisplayState = DisplayState.CLOSED,
+    val hudState: ReaderHudState = ReaderHudState.Disconnected,
     val lastStatusMessage: String = "Not initialized",
 )
 
@@ -47,6 +62,19 @@ class WearablesSessionManager(
 
     private var mockDeviceKit: MockDeviceKitInterface? = null
     private var mockGlasses: MockGlasses? = null
+
+    private var deviceSession: DeviceSession? = null
+    private var display: Display? = null
+    private var sessionObserverJob: Job? = null
+    private var displayObserverJob: Job? = null
+    private var simulatedFlowJob: Job? = null
+
+    private val hudActions = HudActions(
+        onDefine = { triggerDefine() },
+        onDone = { dismissToReady() },
+        onVoiceFix = { triggerVoiceFix() },
+        onRetry = { triggerRetry() },
+    )
 
     fun initialize() {
         if (_uiState.value.sdkInitialized) return
@@ -133,6 +161,157 @@ class WearablesSessionManager(
         }
     }
 
+    fun connectDisplaySession() {
+        if (!_uiState.value.sdkInitialized) {
+            updateStatus("DAT SDK not initialized.")
+            return
+        }
+        if (deviceSession != null) {
+            updateStatus("Display session already active.")
+            return
+        }
+
+        val sessionResult = Wearables.createSession(AutoDeviceSelector())
+        val session = sessionResult.getOrNull()
+        if (session == null) {
+            val err = sessionResult.errorOrNull()?.toString() ?: sessionResult.exceptionOrNull()?.message
+            updateStatus("Failed to create DeviceSession: $err")
+            return
+        }
+
+        deviceSession = session
+
+        sessionObserverJob = scope.launch {
+            session.state.collect { state ->
+                _uiState.update { it.copy(sessionState = state) }
+                if (state == DeviceSessionState.STARTED && display == null) {
+                    attachDisplayCapability(session)
+                } else if (state == DeviceSessionState.STOPPED) {
+                    _uiState.update {
+                        it.copy(
+                            displayState = DisplayState.CLOSED,
+                            hudState = ReaderHudState.Disconnected,
+                        )
+                    }
+                }
+            }
+        }
+
+        session.start()
+        updateStatus("Starting DeviceSession (waiting for STARTED before attaching Display)...")
+    }
+
+    private fun attachDisplayCapability(session: DeviceSession) {
+        val displayResult = session.addDisplay()
+        val disp = displayResult.getOrNull()
+        if (disp == null) {
+            val err = displayResult.errorOrNull()?.toString() ?: displayResult.exceptionOrNull()?.message
+            updateStatus("Failed to attach Display capability: $err")
+            return
+        }
+
+        display = disp
+        displayObserverJob?.cancel()
+        displayObserverJob = scope.launch {
+            disp.state.collect { dState ->
+                _uiState.update { it.copy(displayState = dState) }
+                if (dState == DisplayState.STARTED) {
+                    transitionHud(ReaderHudState.Ready)
+                } else if (dState == DisplayState.STOPPED || dState == DisplayState.CLOSED) {
+                    _uiState.update { it.copy(hudState = ReaderHudState.Disconnected) }
+                }
+            }
+        }
+        updateStatus("Display capability attached; waiting for Display STARTED...")
+    }
+
+    fun disconnectDisplaySession() {
+        simulatedFlowJob?.cancel()
+        sessionObserverJob?.cancel()
+        displayObserverJob?.cancel()
+
+        val currentDisplay = display
+        val currentSession = deviceSession
+        display = null
+        deviceSession = null
+
+        currentDisplay?.stop()
+        currentSession?.removeDisplay()
+        currentSession?.stop()
+
+        _uiState.update {
+            it.copy(
+                sessionState = DeviceSessionState.STOPPED,
+                displayState = DisplayState.CLOSED,
+                hudState = ReaderHudState.Disconnected,
+                lastStatusMessage = "Display session disconnected.",
+            )
+        }
+    }
+
+    fun triggerDefine() {
+        simulatedFlowJob?.cancel()
+        simulatedFlowJob = scope.launch {
+            transitionHud(ReaderHudState.Capturing)
+            delay(500)
+            transitionHud(ReaderHudState.Processing)
+            delay(600)
+            transitionHud(
+                ReaderHudState.Definition(
+                    word = "ephemeral",
+                    partOfSpeech = "adjective",
+                    summary = "Lasting for a very short time; transitory.",
+                ),
+            )
+        }
+    }
+
+    fun dismissToReady() {
+        simulatedFlowJob?.cancel()
+        transitionHud(ReaderHudState.Ready)
+    }
+
+    fun triggerVoiceFix() {
+        simulatedFlowJob?.cancel()
+        transitionHud(ReaderHudState.ListeningVoiceFix)
+    }
+
+    fun triggerRetry() {
+        triggerDefine()
+    }
+
+    fun showSampleDefinition() {
+        simulatedFlowJob?.cancel()
+        transitionHud(
+            ReaderHudState.Definition(
+                word = "perspicacious",
+                partOfSpeech = "adjective",
+                summary = "Having a ready insight into and understanding of things.",
+            ),
+        )
+    }
+
+    fun showSampleError() {
+        simulatedFlowJob?.cancel()
+        transitionHud(ReaderHudState.Error("Point closer to a single word and hold steady."))
+    }
+
+    private fun transitionHud(newState: ReaderHudState) {
+        _uiState.update { it.copy(hudState = newState) }
+        val activeDisplay = display ?: return
+        if (_uiState.value.displayState != DisplayState.STARTED) return
+
+        scope.launch {
+            val result = HudRenderer.render(activeDisplay, newState, hudActions)
+            if (result.isSuccess) {
+                updateStatus("HUD rendered: ${newState::class.simpleName}")
+            } else {
+                val err = result.errorOrNull()?.toString() ?: result.exceptionOrNull()?.message
+                updateStatus("HUD sendContent failed: $err")
+            }
+        }
+    }
+
     fun enableMockRayBanDisplay() {
         val kit = mockDeviceKit ?: MockDeviceKit.getInstance(appContext).also {
             mockDeviceKit = it
@@ -169,6 +348,7 @@ class WearablesSessionManager(
     }
 
     fun disableMockDevice() {
+        disconnectDisplaySession()
         val kit = mockDeviceKit ?: return
         mockGlasses?.let { glasses ->
             glasses.doff()

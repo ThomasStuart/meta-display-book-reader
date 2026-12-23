@@ -13,15 +13,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -35,14 +42,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.lensdefine.reader.dat.SessionUiState
+import com.lensdefine.reader.hud.ReaderHudState
 import com.lensdefine.reader.service.ReaderForegroundService
 import com.lensdefine.reader.ui.theme.MetadisplaybookreaderTheme
+import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.RegistrationState
 
 class MainActivity : ComponentActivity() {
@@ -73,6 +85,14 @@ class MainActivity : ComponentActivity() {
                         onUnregister = { sessionManager.startUnregistration(this) },
                         onEnableMock = { sessionManager.enableMockRayBanDisplay() },
                         onDisableMock = { sessionManager.disableMockDevice() },
+                        onConnectDisplay = { sessionManager.connectDisplaySession() },
+                        onDisconnectDisplay = { sessionManager.disconnectDisplaySession() },
+                        onHudDefine = { sessionManager.triggerDefine() },
+                        onHudDone = { sessionManager.dismissToReady() },
+                        onHudVoiceFix = { sessionManager.triggerVoiceFix() },
+                        onHudRetry = { sessionManager.triggerRetry() },
+                        onSampleDefinition = { sessionManager.showSampleDefinition() },
+                        onSampleError = { sessionManager.showSampleError() },
                         onRequestBatteryExemption = { requestBatteryOptimizationExemption() },
                     )
                 }
@@ -95,6 +115,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompanionDashboard(
     state: SessionUiState,
@@ -105,6 +126,14 @@ private fun CompanionDashboard(
     onUnregister: () -> Unit,
     onEnableMock: () -> Unit,
     onDisableMock: () -> Unit,
+    onConnectDisplay: () -> Unit,
+    onDisconnectDisplay: () -> Unit,
+    onHudDefine: () -> Unit,
+    onHudDone: () -> Unit,
+    onHudVoiceFix: () -> Unit,
+    onHudRetry: () -> Unit,
+    onSampleDefinition: () -> Unit,
+    onSampleError: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -134,6 +163,9 @@ private fun CompanionDashboard(
         permissionsGranted = checkAllPermissionsGranted()
     }
 
+    val isSessionActive = state.sessionState == DeviceSessionState.STARTING ||
+        state.sessionState == DeviceSessionState.STARTED
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -144,7 +176,7 @@ private fun CompanionDashboard(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Meta Ray-Ban Display Companion (Milestone 1)",
+            text = "Meta Ray-Ban Display Companion (Milestone 2)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -261,11 +293,234 @@ private fun CompanionDashboard(
             }
         }
 
+        SectionCard(title = "5. 600×600 HUD Display & Preview") {
+            Text("DeviceSession: ${state.sessionState.name} | Display: ${state.displayState.name}")
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onConnectDisplay,
+                    enabled = state.sdkInitialized && state.devices.isNotEmpty() && !isSessionActive,
+                ) {
+                    Text("Connect HUD")
+                }
+                OutlinedButton(
+                    onClick = onDisconnectDisplay,
+                    enabled = isSessionActive,
+                ) {
+                    Text("Disconnect HUD")
+                }
+                OutlinedButton(
+                    onClick = onSampleDefinition,
+                    enabled = isSessionActive,
+                ) {
+                    Text("Test Definition")
+                }
+                OutlinedButton(
+                    onClick = onSampleError,
+                    enabled = isSessionActive,
+                ) {
+                    Text("Test Error")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HudPreviewBox(
+                hudState = state.hudState,
+                onDefine = onHudDefine,
+                onDone = onHudDone,
+                onVoiceFix = onHudVoiceFix,
+                onRetry = onHudRetry,
+            )
+        }
+
         SectionCard(title = "Latest Event") {
             Text(
                 text = state.lastStatusMessage,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HudPreviewBox(
+    hudState: ReaderHudState,
+    onDefine: () -> Unit,
+    onDone: () -> Unit,
+    onVoiceFix: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .background(Color.Black, RoundedCornerShape(16.dp))
+            .border(1.dp, Color(0xFF333333), RoundedCornerShape(16.dp))
+            .padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (hudState) {
+                ReaderHudState.Disconnected -> {
+                    Text(
+                        text = "HUD Disconnected",
+                        color = Color(0xFF888888),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "Tap Connect HUD to open Display session",
+                        color = Color(0xFF666666),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                ReaderHudState.Ready -> {
+                    Text(
+                        text = "LensDefine",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Point at a word, then pinch Define",
+                        color = Color(0xFFBBBBBB),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(onClick = onDefine) {
+                        Text("Define")
+                    }
+                }
+
+                ReaderHudState.Capturing -> {
+                    Text(
+                        text = "Capturing...",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Hold finger steady on word",
+                        color = Color(0xFFBBBBBB),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(onClick = onDone) {
+                        Text("Done", color = Color.White)
+                    }
+                }
+
+                ReaderHudState.Processing -> {
+                    Text(
+                        text = "Looking up...",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Reading pointed word",
+                        color = Color(0xFFBBBBBB),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(onClick = onDone) {
+                        Text("Done", color = Color.White)
+                    }
+                }
+
+                is ReaderHudState.Definition -> {
+                    Text(
+                        text = hudState.word,
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (hudState.partOfSpeech.isNotBlank()) {
+                        Text(
+                            text = hudState.partOfSpeech,
+                            color = Color(0xFF99CCFF),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    Text(
+                        text = hudState.summary,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(onClick = onDone) {
+                            Text("Done")
+                        }
+                        OutlinedButton(onClick = onVoiceFix) {
+                            Text("Voice Fix", color = Color.White)
+                        }
+                        OutlinedButton(onClick = onRetry) {
+                            Text("Retry", color = Color.White)
+                        }
+                    }
+                }
+
+                ReaderHudState.ListeningVoiceFix -> {
+                    Text(
+                        text = "Voice Fix",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Say the word clearly...",
+                        color = Color(0xFFBBBBBB),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onDone) {
+                            Text("Done")
+                        }
+                        OutlinedButton(onClick = onRetry) {
+                            Text("Retry", color = Color.White)
+                        }
+                    }
+                }
+
+                is ReaderHudState.Error -> {
+                    Text(
+                        text = "Couldn't read word",
+                        color = Color(0xFFFF8A80),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = hudState.message,
+                        color = Color(0xFFDDDDDD),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(onClick = onRetry) {
+                            Text("Retry")
+                        }
+                        OutlinedButton(onClick = onVoiceFix) {
+                            Text("Voice Fix", color = Color.White)
+                        }
+                        OutlinedButton(onClick = onDone) {
+                            Text("Done", color = Color.White)
+                        }
+                    }
+                }
+            }
         }
     }
 }
