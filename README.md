@@ -49,6 +49,21 @@ While the glasses show only the clean floating definition, the companion app on 
 
 ---
 
+## 💰 Real-World Cost to Run
+
+Based on real telemetry from **31 live book-page lookups** on `gemini-3.5-flash` (routing to Gemini 3.6 Flash, ~1,309 input tokens + ~108 output tokens per lookup at \$1.50/1M input & \$9.00/1M output):
+
+| Reading Scope | Estimated Lookups | Estimated API Cost |
+| :--- | :---: | :---: |
+| **1 Word Lookup** | 1 | **~\$0.003** (~0.3¢) |
+| **1 Chapter** *(typical reading)* | 5–8 | **~\$0.02** |
+| **1 Full Novel** *(~30 chapters)* | 150–200 | **~\$0.45 – \$0.60** |
+| **\$5.00 AI Studio Credit** | **~1,700 words** | **~8–11 full novels** |
+
+*(Want it even cheaper? Swap `GEMINI_MODEL=gemini-3.5-flash-lite` in `local.properties` — or disconnect Wi-Fi to fall back to the free bundled 102k-word offline dictionary.)*
+
+---
+
 ## 🛠️ What Powers It
 
 - **🕶️ Glasses & Wristband:** Meta Ray-Ban Display (600×600 right-eye color HUD + 12 MP camera) + Meta Neural Band (EMG finger-pinch & swipe gestures).
