@@ -10,8 +10,18 @@ No pulling out your phone. No typing. Your phone stays locked in your pocket whi
 
 | 👀 Real Through-the-Lens View (Meta Ray-Ban Display) | 🎬 Full 4-Step HUD Walkthrough |
 | :---: | :---: |
-| <img src="docs/media/through-the-lens-demo.gif" width="320" alt="6-second real through-the-lens clip showing LensDefine floating inside Meta Ray-Ban Display glasses over a physical book" /> | <img src="docs/media/hud-walkthrough.gif" width="380" alt="Animated walkthrough of the 600x600 right-eye HUD defining the word dilapidated inside Meta Ray-Ban Display glasses" /> |
-| Actual photo/video looking through the right lens over *Morning Star* — pure black renders transparent! | Pinch to capture → AI defines **`dilapidated`** → pinch **Done** or swipe right to **Retry**. |
+| <img src="docs/media/through-the-lens-photo.jpg" width="320" alt="Real photo looking through the right lens of Meta Ray-Ban Display glasses showing LensDefine floating over a physical book" /> | <img src="docs/media/hud-walkthrough.gif" width="380" alt="Slowed-down animated walkthrough of the 600x600 right-eye HUD defining dilapidated inside Meta Ray-Ban Display glasses" /> |
+| Actual photo looking through the right lens over *Morning Star* — pure black renders completely transparent! | Pinch to capture → AI defines **`dilapidated`** → pinch **Done** or swipe right to **Retry**. |
+
+<details>
+<summary><b>🎥 Watch the slowed-down through-the-lens clip (Click to expand)</b></summary>
+
+<p align="center">
+  <br />
+  <img src="docs/media/through-the-lens-demo.gif" width="340" alt="Slowed-down through-the-lens clip of LensDefine floating inside Meta Ray-Ban Display glasses" />
+</p>
+
+</details>
 
 | 1️⃣ Ready to Read | 2️⃣ Pinch to Snap | 3️⃣ Finding Your Word | 4️⃣ Instant Definition |
 | :---: | :---: | :---: | :---: |
