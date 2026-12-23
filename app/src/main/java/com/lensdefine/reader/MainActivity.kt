@@ -114,6 +114,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        sessionManager.refreshGlassesCameraPermission()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -206,7 +211,7 @@ private fun CompanionDashboard(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Meta Ray-Ban Display Companion (Milestone 3)",
+            text = "Meta Ray-Ban Display Companion (Milestone 4)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -424,6 +429,61 @@ private fun CompanionDashboard(
             }
         }
 
+        SectionCard(title = "7. Pointed Word Super-Zoom") {
+            val zoomBitmap = state.superZoomBitmap
+            if (zoomBitmap == null) {
+                Text(
+                    text = "Capture a photo to see a super-zoomed crop with a green box around the detected word and a red/cyan fingertip marker.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val wordHeader = buildString {
+                    append(state.detectedWord ?: "None")
+                    state.detectedPartOfSpeech?.takeIf { it.isNotBlank() }?.let { pos ->
+                        append(" ($pos)")
+                    }
+                }
+                Text(
+                    text = wordHeader,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                state.detectedDefinition?.takeIf { it.isNotBlank() }?.let { def ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = def,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                state.detectionSummary?.let { summary ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Image(
+                    bitmap = zoomBitmap.asImageBitmap(),
+                    contentDescription = "Super-zoom of pointed word with highlight box",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Green box = selected word • Yellow = nearby OCR • Red/Cyan = fingertip & aim",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         SectionCard(title = "Latest Event") {
             Text(
                 text = state.lastStatusMessage,
@@ -507,13 +567,13 @@ private fun HudPreviewBox(
 
                 ReaderHudState.Processing -> {
                     Text(
-                        text = "Looking up...",
+                        text = "Defining word...",
                         color = Color.White,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Reading pointed word",
+                        text = "Analyzing captured photo",
                         color = Color(0xFFBBBBBB),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -548,9 +608,6 @@ private fun HudPreviewBox(
                     ) {
                         Button(onClick = onDone) {
                             Text("Done")
-                        }
-                        OutlinedButton(onClick = onVoiceFix) {
-                            Text("Voice Fix", color = Color.White)
                         }
                         OutlinedButton(onClick = onRetry) {
                             Text("Retry", color = Color.White)
@@ -599,9 +656,6 @@ private fun HudPreviewBox(
                     ) {
                         Button(onClick = onRetry) {
                             Text("Retry")
-                        }
-                        OutlinedButton(onClick = onVoiceFix) {
-                            Text("Voice Fix", color = Color.White)
                         }
                         OutlinedButton(onClick = onDone) {
                             Text("Done", color = Color.White)

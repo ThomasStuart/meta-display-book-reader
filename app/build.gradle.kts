@@ -1,7 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+val geminiApiKey = (localProps.getProperty("GEMINI_API_KEY") ?: "").trim()
+val geminiModel = (localProps.getProperty("GEMINI_MODEL") ?: "gemini-3.5-flash").trim()
 
 android {
     namespace = "com.lensdefine.reader"
@@ -20,6 +31,9 @@ android {
 
         manifestPlaceholders["metaAppId"] = "0"
         manifestPlaceholders["metaClientToken"] = "0"
+
+        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        buildConfigField("String", "GEMINI_MODEL", "\"$geminiModel\"")
     }
 
     buildTypes {
@@ -36,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -54,6 +69,9 @@ dependencies {
     implementation(libs.mwdat.inputs)
     implementation(libs.mwdat.speech)
     implementation(libs.mwdat.mockdevice)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

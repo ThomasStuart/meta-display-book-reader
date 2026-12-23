@@ -81,12 +81,12 @@ object HudRenderer {
 
                     ReaderHudState.Processing -> {
                         text(
-                            content = "Looking up...",
+                            content = "Defining word...",
                             style = TextStyle.HEADING,
                             color = TextColor.PRIMARY,
                         )
                         text(
-                            content = "Reading pointed word",
+                            content = "Analyzing captured photo",
                             style = TextStyle.META,
                             color = TextColor.SECONDARY,
                         )
@@ -126,13 +126,8 @@ object HudRenderer {
                                 actionRole = ActionRole.PRIMARY,
                             )
                             button(
-                                label = "Voice Fix",
-                                style = ButtonStyle.SECONDARY,
-                                onClick = actions.onVoiceFix,
-                            )
-                            button(
                                 label = "Retry",
-                                style = ButtonStyle.OUTLINE,
+                                style = ButtonStyle.SECONDARY,
                                 onClick = actions.onRetry,
                             )
                         }
@@ -181,11 +176,6 @@ object HudRenderer {
                                 style = ButtonStyle.PRIMARY,
                                 onClick = actions.onRetry,
                                 actionRole = ActionRole.PRIMARY,
-                            )
-                            button(
-                                label = "Voice Fix",
-                                style = ButtonStyle.SECONDARY,
-                                onClick = actions.onVoiceFix,
                             )
                             button(
                                 label = "Done",

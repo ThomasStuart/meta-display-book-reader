@@ -5,13 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.PowerManager
 import android.util.Log
 import com.lensdefine.reader.camera.CameraCaptureController
+import java.io.File
+import java.io.FileOutputStream
 import com.lensdefine.reader.camera.CaptureOutcome
 import com.lensdefine.reader.camera.SampleBookPhotoGenerator
+import com.lensdefine.reader.dictionary.OfflineDictionaryRepository
 import com.lensdefine.reader.hud.HudActions
 import com.lensdefine.reader.hud.HudRenderer
 import com.lensdefine.reader.hud.ReaderHudState
+import com.lensdefine.reader.vision.GeminiWordLookupClient
+import com.lensdefine.reader.vision.PointedWordDetector
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
 import com.meta.wearable.dat.core.session.DeviceSession
@@ -63,6 +69,11 @@ data class SessionUiState(
     val hudState: ReaderHudState = ReaderHudState.Disconnected,
     val lastCapturedBitmap: Bitmap? = null,
     val lastCaptureDurationMs: Long? = null,
+    val superZoomBitmap: Bitmap? = null,
+    val detectedWord: String? = null,
+    val detectedPartOfSpeech: String? = null,
+    val detectedDefinition: String? = null,
+    val detectionSummary: String? = null,
     val lastStatusMessage: String = "Not initialized",
 )
 
@@ -75,6 +86,9 @@ class WearablesSessionManager(
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
 
     private val cameraCaptureController = CameraCaptureController()
+    private val geminiWordLookupClient = GeminiWordLookupClient()
+    private val pointedWordDetector = PointedWordDetector(appContext)
+    private val dictionaryRepository = OfflineDictionaryRepository(appContext)
 
     private var mockDeviceKit: MockDeviceKitInterface? = null
     private var mockGlasses: MockGlasses? = null
@@ -84,6 +98,7 @@ class WearablesSessionManager(
     private var sessionObserverJob: Job? = null
     private var sessionErrorJob: Job? = null
     private var displayObserverJob: Job? = null
+    private var hudRenderJob: Job? = null
     private var deviceMetadataJobs: MutableList<Job> = mutableListOf()
     private var captureFlowJob: Job? = null
 
@@ -289,11 +304,18 @@ class WearablesSessionManager(
         displayObserverJob?.cancel()
         displayObserverJob = scope.launch {
             disp.state.collect { dState ->
+                Log.d(TAG, "Display state -> $dState (hudState=${_uiState.value.hudState::class.simpleName})")
                 _uiState.update { it.copy(displayState = dState) }
                 if (dState == DisplayState.STARTED) {
-                    transitionHud(ReaderHudState.Ready)
-                } else if (dState == DisplayState.STOPPED || dState == DisplayState.CLOSED) {
-                    _uiState.update { it.copy(hudState = ReaderHudState.Disconnected) }
+                    // If Display just reconnected after a heartbeat gap or camera link switch,
+                    // re-push whatever HUD state we are currently in (e.g. Definition/Processing)
+                    // instead of wiping it back to Ready.
+                    val currentHud = _uiState.value.hudState
+                    if (currentHud is ReaderHudState.Disconnected) {
+                        transitionHud(ReaderHudState.Ready)
+                    } else {
+                        renderHudToDisplay(disp, currentHud)
+                    }
                 }
             }
         }
@@ -302,6 +324,7 @@ class WearablesSessionManager(
 
     fun disconnectDisplaySession() {
         captureFlowJob?.cancel()
+        hudRenderJob?.cancel()
         sessionObserverJob?.cancel()
         sessionErrorJob?.cancel()
         displayObserverJob?.cancel()
@@ -339,52 +362,172 @@ class WearablesSessionManager(
 
         captureFlowJob?.cancel()
         captureFlowJob = scope.launch {
-            val permCheck = Wearables.checkPermissionStatus(Permission.CAMERA)
-            val isGranted = permCheck.getOrNull() is PermissionStatus.Granted
-            _uiState.update { it.copy(glassesCameraGranted = isGranted) }
-            if (!isGranted) {
-                val msg = "Grant Glasses Camera permission in Card 3 first."
-                updateStatus(msg)
-                transitionHud(ReaderHudState.Error(msg))
-                return@launch
-            }
+            // Keep Pixel CPU/network awake during locked-phone capture -> Gemini -> HUD push
+            val wakeLock = runCatching {
+                val pm = appContext.getSystemService(PowerManager::class.java)
+                pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LensDefine:CapturePipeline")?.apply {
+                    setReferenceCounted(false)
+                    acquire(20_000L)
+                }
+            }.getOrNull()
 
-            transitionHud(ReaderHudState.Capturing)
-
-            when (val outcome = cameraCaptureController.captureSinglePhoto(session)) {
-                is CaptureOutcome.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            lastCapturedBitmap = outcome.bitmap,
-                            lastCaptureDurationMs = outcome.captureDurationMs,
-                            lastStatusMessage = "Captured ${outcome.bitmap.width}×${outcome.bitmap.height} photo in ${outcome.captureDurationMs}ms (stream closed, LED off).",
-                        )
-                    }
-                    processCapturedBitmap(outcome.bitmap)
+            try {
+                val permCheck = Wearables.checkPermissionStatus(Permission.CAMERA)
+                val isGranted = permCheck.getOrNull() is PermissionStatus.Granted
+                _uiState.update { it.copy(glassesCameraGranted = isGranted) }
+                if (!isGranted) {
+                    val msg = "Grant Glasses Camera permission in Card 3 first."
+                    updateStatus(msg)
+                    transitionHud(ReaderHudState.Error(msg))
+                    return@launch
                 }
 
-                is CaptureOutcome.Failure -> {
-                    updateStatus(outcome.reason)
-                    transitionHud(ReaderHudState.Error(outcome.reason))
+                transitionHud(ReaderHudState.Capturing)
+
+                when (val outcome = cameraCaptureController.captureSinglePhoto(session)) {
+                    is CaptureOutcome.Success -> {
+                        _uiState.update {
+                            it.copy(
+                                lastCapturedBitmap = outcome.bitmap,
+                                lastCaptureDurationMs = outcome.captureDurationMs,
+                                lastStatusMessage = "${outcome.source}: ${outcome.bitmap.width}×${outcome.bitmap.height} in ${outcome.captureDurationMs}ms (LED off).",
+                            )
+                        }
+                        saveDebugBitmap(outcome.bitmap, "last_capture.png")
+                        processCapturedBitmap(outcome.bitmap)
+                    }
+
+                    is CaptureOutcome.Failure -> {
+                        updateStatus(outcome.reason)
+                        transitionHud(ReaderHudState.Error(outcome.reason))
+                    }
+                }
+            } finally {
+                runCatching {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
                 }
             }
         }
     }
 
     /**
-     * Milestone 4 hook: will run MediaPipe Hands fingertip detection -> ROI crop ->
-     * ML Kit OCR -> Offline Dictionary lookup on [bitmap].
+     * Primary path: Gemini Vision-Language Model (locates pointing finger, reads word with
+     * sentence context, returns contextual definition + bounding box for Card 7 Super-Zoom).
+     * Fallback path (offline or no API key): on-device PointedWordDetector + offline SQLite dictionary.
      */
     private suspend fun processCapturedBitmap(bitmap: Bitmap) {
         transitionHud(ReaderHudState.Processing)
-        delay(300)
-        transitionHud(
-            ReaderHudState.Definition(
-                word = "ephemeral",
-                partOfSpeech = "adjective",
-                summary = "Lasting for a very short time; transitory. (Captured ${bitmap.width}×${bitmap.height})",
-            ),
+
+        if (geminiWordLookupClient.isConfigured) {
+            val geminiResult = geminiWordLookupClient.lookupPointedWord(bitmap)
+            geminiResult.superZoomBitmap?.let { saveDebugBitmap(it, "last_super_zoom.png") }
+            saveDebugText(
+                "engine=gemini\n" +
+                    "size=${bitmap.width}x${bitmap.height}\n" +
+                    "handDetected=${geminiResult.handDetected}\n" +
+                    "word=${geminiResult.word}\n" +
+                    "latencyMs=${geminiResult.latencyMs}\n" +
+                    "summary=${geminiResult.summaryText}\n" +
+                    "error=${geminiResult.errorMessage}\n",
+            )
+
+            val word = geminiResult.word
+            if (!word.isNullOrBlank()) {
+                val finalDef = geminiResult.definition
+                    ?: dictionaryRepository.lookup(word)?.definition
+                    ?: "No definition available."
+                _uiState.update {
+                    it.copy(
+                        superZoomBitmap = geminiResult.superZoomBitmap,
+                        detectedWord = word,
+                        detectedPartOfSpeech = geminiResult.partOfSpeech.ifBlank { null },
+                        detectedDefinition = finalDef,
+                        detectionSummary = geminiResult.summaryText,
+                    )
+                }
+                updateStatus("Defined \"$word\" via ${geminiResult.summaryText}")
+                transitionHud(
+                    ReaderHudState.Definition(
+                        word = word,
+                        partOfSpeech = geminiResult.partOfSpeech,
+                        summary = finalDef,
+                    ),
+                )
+                return
+            }
+
+            _uiState.update {
+                it.copy(
+                    superZoomBitmap = geminiResult.superZoomBitmap,
+                    detectedWord = null,
+                    detectedPartOfSpeech = null,
+                    detectedDefinition = null,
+                    detectionSummary = geminiResult.summaryText,
+                )
+            }
+
+            // If Gemini saw the image and explicitly said no finger/word, report that cleanly;
+            // only fall back to local pipeline if it was a network/API error.
+            if (geminiResult.errorMessage != null &&
+                !geminiResult.errorMessage.startsWith("Gemini API") &&
+                geminiResult.latencyMs > 0L
+            ) {
+                updateStatus(geminiResult.errorMessage)
+                transitionHud(ReaderHudState.Error(geminiResult.errorMessage))
+                return
+            }
+        }
+
+        // Offline / fallback path
+        val detection = pointedWordDetector.detect(bitmap)
+        detection.superZoomBitmap?.let { saveDebugBitmap(it, "last_super_zoom.png") }
+        saveDebugText(
+            "engine=offline_fallback\n" +
+                "size=${bitmap.width}x${bitmap.height}\n" +
+                "handDetected=${detection.handDetected}\n" +
+                "selectedWord=${detection.selectedWord}\n" +
+                "rawWordText=${detection.rawWordText}\n" +
+                "candidateCount=${detection.candidateCount}\n" +
+                "summary=${detection.summaryText}\n",
         )
+        _uiState.update {
+            it.copy(
+                superZoomBitmap = detection.superZoomBitmap,
+                detectedWord = detection.selectedWord,
+                detectionSummary = detection.summaryText,
+            )
+        }
+
+        val word = detection.selectedWord
+        if (word.isNullOrBlank()) {
+            val err = detection.summaryText
+            updateStatus(err)
+            transitionHud(ReaderHudState.Error(err))
+            return
+        }
+
+        val entry = dictionaryRepository.lookup(word)
+        if (entry != null) {
+            _uiState.update {
+                it.copy(
+                    detectedWord = entry.word,
+                    detectedPartOfSpeech = null,
+                    detectedDefinition = entry.definition,
+                )
+            }
+            updateStatus("Defined \"${entry.word}\" (${detection.summaryText})")
+            transitionHud(
+                ReaderHudState.Definition(
+                    word = entry.word,
+                    partOfSpeech = "",
+                    summary = entry.definition,
+                ),
+            )
+        } else {
+            val msg = "Detected \"$word\" — not found in offline dictionary. Try Voice Fix."
+            updateStatus(msg)
+            transitionHud(ReaderHudState.Error(msg))
+        }
     }
 
     fun dismissToReady() {
@@ -420,15 +563,30 @@ class WearablesSessionManager(
     private fun transitionHud(newState: ReaderHudState) {
         _uiState.update { it.copy(hudState = newState) }
         val activeDisplay = display ?: return
-        if (_uiState.value.displayState != DisplayState.STARTED) return
+        if (_uiState.value.displayState != DisplayState.STARTED) {
+            Log.d(TAG, "Display not STARTED (${_uiState.value.displayState}); queued ${newState::class.simpleName} for auto-push on reconnect")
+            return
+        }
+        renderHudToDisplay(activeDisplay, newState)
+    }
 
-        scope.launch {
-            val result = HudRenderer.render(activeDisplay, newState, hudActions)
+    private fun renderHudToDisplay(targetDisplay: Display, stateToRender: ReaderHudState) {
+        hudRenderJob?.cancel()
+        hudRenderJob = scope.launch {
+            val result = HudRenderer.render(targetDisplay, stateToRender, hudActions)
             if (result.isSuccess) {
-                updateStatus("HUD rendered: ${newState::class.simpleName}")
+                updateStatus("HUD rendered: ${stateToRender::class.simpleName}")
             } else {
                 val err = result.errorOrNull()?.toString() ?: result.exceptionOrNull()?.message
-                updateStatus("HUD sendContent failed: $err")
+                updateStatus("HUD sendContent failed: $err (retrying once)")
+                delay(350)
+                val retryDisplay = display ?: return@launch
+                if (_uiState.value.displayState == DisplayState.STARTED && _uiState.value.hudState == stateToRender) {
+                    val retryResult = HudRenderer.render(retryDisplay, stateToRender, hudActions)
+                    if (retryResult.isSuccess) {
+                        updateStatus("HUD rendered on retry: ${stateToRender::class.simpleName}")
+                    }
+                }
             }
         }
     }
@@ -521,6 +679,25 @@ class WearablesSessionManager(
                     "Foreground service stopped."
                 },
             )
+        }
+    }
+
+    private fun saveDebugBitmap(bitmap: Bitmap, filename: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val file = File(appContext.cacheDir, filename)
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+        }
+    }
+
+    private fun saveDebugText(text: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                File(appContext.cacheDir, "last_debug.txt").writeText(text)
+            }
         }
     }
 
